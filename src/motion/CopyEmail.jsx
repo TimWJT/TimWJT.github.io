@@ -82,7 +82,9 @@ export default function CopyEmail({ email }) {
     const isCurrent = () => mounted.current && current === attempt.current;
     window.clearTimeout(timer.current);
     timer.current = null;
-    setMessage('');
+    // Only clear an old failure straight away. If it already says copied, leave that
+    // up while the clipboard works, so repeat clicks don't flash back to "Copy".
+    setMessage(prev => (prev === FAILURE ? '' : prev));
     let copied = false;
     try {
       if (typeof navigator.clipboard?.writeText === 'function') {
@@ -124,7 +126,13 @@ export default function CopyEmail({ email }) {
         <span className="contact-email-live" role="status" aria-live="polite" aria-atomic="true">{message}</span>,
         portalsTo,
       )}
-      <button type="button" className="contact-email" onClick={copy} aria-label={`Copy email address ${email}`}>
+      <button
+        type="button"
+        className="contact-email"
+        onClick={copy}
+        onMouseDown={event => { if (event.detail > 1) event.preventDefault(); }}
+        aria-label={`Copy email address ${email}`}
+      >
         <span className="contact-email-text">
           <span className="contact-email-address">{email}</span>
           {/* Failure stays on screen so the address can be selected and copied by

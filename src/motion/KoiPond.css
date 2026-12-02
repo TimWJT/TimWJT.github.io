@@ -1,0 +1,62 @@
+/* Pixel art koi pond in the Contact footer. */
+.koi-pond-figure {
+  margin: 0;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.koi-pond-frame {
+  position: relative;
+  width: 100%;
+  flex: 1;
+  min-height: 180px;
+  max-height: 360px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 2px solid #9eae8d;
+  background: #cce0c8;
+  box-shadow: inset 0 2px 0 rgba(58, 78, 62, 0.12);
+  contain: layout paint;
+}
+
+.koi-pond-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: -moz-crisp-edges;
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+
+.koi-pond-canvas[data-cursor='grab'] {
+  cursor: grab;
+}
+
+.koi-pond-canvas[data-cursor='grabbing'] {
+  cursor: grabbing;
+}
+
+.koi-pond-canvas:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+  border-radius: 4px;
+}
+
+@media (max-width: 640px) {
+  .koi-pond-figure {
+    flex: 0 0 auto;
+  }
+  .koi-pond-frame {
+    flex: 0 0 auto;
+    height: 230px;
+    min-height: 220px;
+    border-radius: 6px;
+  }
+}

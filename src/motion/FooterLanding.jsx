@@ -1,9 +1,12 @@
 import { useEffect, useRef } from 'react';
+import { createSynth } from './pondAudio';
 
 const colors = ['#315cd5', '#e77743', '#dfc14e', '#64704e', '#315cd5', '#e77743', '#dfc14e', '#64704e', '#315cd5', '#e77743', '#dfc14e', '#64704e'];
 
 // A soft approach stays lively; faster arrivals progressively deepen the impact.
 export const landingStrength = velocity => 4 + 96 * (1 - Math.exp(-Math.max(0, velocity) / 2400));
+
+const KEY_ANIM_SECONDS = 0.42;
 
 export default function FooterLanding() {
   const bandRef = useRef(null);
@@ -11,6 +14,7 @@ export default function FooterLanding() {
   useEffect(() => {
     const band = bandRef.current;
     const tiles = [...band.querySelectorAll('.landing-tile')];
+    const synth = createSynth();
     const remaining = () => Math.max(0, (document.scrollingElement || document.documentElement).scrollHeight - window.innerHeight - window.scrollY);
     let armed = true;
     let previousY = window.scrollY;
@@ -21,6 +25,9 @@ export default function FooterLanding() {
     let impacts = 0;
     let speed = 0;
     let speedTime = 0;
+    // When each bar was last played (null if it's at rest).
+    const keyHits = tiles.map(() => null);
+
     const rememberSpeed = (velocity, time) => {
       // Preserve approach momentum when the final scroll step is clipped by the floor.
       speed = Math.max(velocity, speed * Math.exp(-(time - speedTime) / 180));
@@ -32,25 +39,72 @@ export default function FooterLanding() {
       window.cancelAnimationFrame(frame);
       frame = 0;
       start = null;
+      amplitude = 0;
+      for (let i = 0; i < keyHits.length; i += 1) keyHits[i] = null;
       tiles.forEach(tile => tile.style.removeProperty('transform'));
       band.style.removeProperty('--ground-shift');
     };
+
     const tick = time => {
       frame = 0;
-      start ??= time;
-      const elapsed = (time - start) / 1000;
-      if (elapsed > 1.1 || document.hidden) { reset(); return; }
+      if (document.hidden) { reset(); return; }
+
+      let impactActive = false;
+      let elapsed = 0;
+      if (amplitude > 0) {
+        start ??= time;
+        elapsed = (time - start) / 1000;
+        if (elapsed <= 1.1) {
+          impactActive = true;
+        } else {
+          start = null;
+          amplitude = 0;
+        }
+      }
+
+      let keyActive = false;
       tiles.forEach((tile, index) => {
-        // One dip and a small crest: only bar heights change, with fixed bases.
-        const t = Math.max(0, elapsed - index * 0.018);
-        const dip = t < 0.28 ? Math.sin(Math.PI * t / 0.28) ** 2 : 0;
-        const crest = t >= 0.28 && t < 0.88
-          ? Math.sin(Math.PI * (t - 0.28) / 0.6) ** 2 : 0;
-        const height = 1 - dip * amplitude * 0.006 + crest * amplitude * 0.0008;
-        tile.style.transform = `scaleY(${height})`;
+        let scale = 1;
+        if (impactActive) {
+          // One dip and a small bump. Only the bar heights change, the bases stay put.
+          const t = Math.max(0, elapsed - index * 0.018);
+          const dip = t < 0.28 ? Math.sin(Math.PI * t / 0.28) ** 2 : 0;
+          const crest = t >= 0.28 && t < 0.88
+            ? Math.sin(Math.PI * (t - 0.28) / 0.6) ** 2 : 0;
+          scale *= 1 - dip * amplitude * 0.006 + crest * amplitude * 0.0008;
+        }
+
+        const hitTime = keyHits[index];
+        if (hitTime !== null) {
+          const kt = (time - hitTime) / 1000;
+          if (kt < KEY_ANIM_SECONDS) {
+            keyActive = true;
+            const dip = kt < 0.14 ? Math.sin(Math.PI * kt / 0.14) ** 2 : 0;
+            const rebound = kt >= 0.14 ? Math.sin(Math.PI * (kt - 0.14) / (KEY_ANIM_SECONDS - 0.14)) ** 2 : 0;
+            scale *= 1 - dip * 0.28 + rebound * 0.05;
+          } else {
+            keyHits[index] = null;
+          }
+        }
+
+        if (impactActive || hitTime !== null) {
+          tile.style.transform = `scaleY(${scale})`;
+        } else if (tile.style.transform) {
+          tile.style.removeProperty('transform');
+        }
       });
-      frame = window.requestAnimationFrame(tick);
+
+      if (impactActive || keyActive) {
+        frame = window.requestAnimationFrame(tick);
+      } else {
+        reset();
+      }
     };
+
+    const wake = () => {
+      if (!frame && !document.hidden) frame = window.requestAnimationFrame(tick);
+    };
+
     const impact = velocity => {
       const now = window.performance.now();
       if (document.hidden || !armed) return;
@@ -59,8 +113,19 @@ export default function FooterLanding() {
       amplitude = landingStrength(rememberSpeed(velocity, now));
       band.dataset.strength = String(amplitude);
       band.dataset.impacts = String(++impacts);
-      frame = window.requestAnimationFrame(tick);
+      wake();
     };
+
+    const strikeKey = (index) => {
+      if (document.hidden || index < 0 || index >= tiles.length) return;
+      const now = window.performance.now();
+      // Small debounce per bar so hovering on its edge doesn't keep retriggering it.
+      if (keyHits[index] !== null && now - keyHits[index] < 110) return;
+      keyHits[index] = now;
+      synth.playBarNote(index);
+      wake();
+    };
+
     const scroll = () => {
       const time = window.performance.now();
       const delta = window.scrollY - previousY;
@@ -75,6 +140,7 @@ export default function FooterLanding() {
       if (distance > 4 || delta <= 0 || !armed) return;
       impact(velocity);
     };
+
     const configure = () => {
       reset();
       previousY = window.scrollY;
@@ -82,11 +148,22 @@ export default function FooterLanding() {
       if (remaining() > 80) armed = true;
       speed = 0;
     };
+
+    const tileCleanups = tiles.map((tile, index) => {
+      const onDown = () => strikeKey(index);
+      tile.addEventListener('pointerdown', onDown);
+      return () => {
+        tile.removeEventListener('pointerdown', onDown);
+      };
+    });
+
     window.addEventListener('scroll', scroll, { passive: true });
     window.addEventListener('resize', configure);
     document.addEventListener('visibilitychange', configure);
     return () => {
       reset();
+      synth.dispose();
+      tileCleanups.forEach(fn => fn());
       window.removeEventListener('scroll', scroll);
       window.removeEventListener('resize', configure);
       document.removeEventListener('visibilitychange', configure);
