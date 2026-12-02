@@ -168,7 +168,9 @@ export default function SpinningTop() {
       poke() {
         if (phase === 'deployed' || phase === 'launching') return;
         const released = pokeDock(dock);
-        if (released && window.scrollY <= 2) {
+        // Near the top is anywhere in the first quarter screen, so it doesn't
+        // need the page scrolled exactly to 0.
+        if (released && window.scrollY <= window.innerHeight * 0.25) {
           phaseTime = 0;
           phase = 'launching';
         } else {
@@ -203,10 +205,11 @@ export default function SpinningTop() {
       else render();
     };
     const swipe = event => {
+      if (phase !== 'deployed' || !flight || document.hidden || event.pointerType !== 'mouse') return;
       const now = window.performance.now();
       const previous = pointer;
       pointer = { x: event.clientX, y: event.clientY, time: now };
-      if (event.pointerType !== 'mouse' || event.buttons || !previous || !flight || phase !== 'deployed' || document.hidden) return;
+      if (event.buttons || !previous) return;
       const elapsed = now - previous.time;
       const dx = pointer.x - previous.x;
       const dy = pointer.y - previous.y;
@@ -263,7 +266,7 @@ export default function SpinningTop() {
     <button ref={buttonRef} className="top-toy" type="button"
       onClick={() => { controls.current.click?.(); controls.current.poke?.(); }}
       onKeyDown={event => { if (event.repeat && [' ', 'Enter'].includes(event.key)) event.preventDefault(); }}
-      aria-label="Wobble the top. Two quick presses release it into the hero, but only near the top of the page.">
+      aria-label="Wobble the top. Two presses release it into the hero, but only near the top of the page.">
       <canvas ref={canvasRef} width="112" height="72" aria-hidden="true" />
     </button>
     {scene && createPortal(

@@ -2,6 +2,7 @@ import { resolveTopBlock } from './blockCollision';
 
 export const RESTING_TILT = 41 * Math.PI / 180;
 const MAX_TILT = 60 * Math.PI / 180;
+const RELEASE_CHARGE = 1.15;
 export const SWIPE_COAST_DELAY = 1;
 export const totalSpinSpeed = state => Math.max(0, state.energy || 0) * 22 + Math.max(0, state.swipeSpin || 0);
 
@@ -16,7 +17,8 @@ export function pokeDock(state, random = Math.random) {
   if (state.charge < 0.1) state.side = sign(random);
   state.charge += 1;
   state.leanVelocity += state.side * (2.2 + state.charge * 0.45);
-  return state.charge >= 1.7;
+  // Charge drains at 0.85 a second, so two presses within about a second release it.
+  return state.charge >= RELEASE_CHARGE;
 }
 
 export function advanceDock(state, elapsed) {

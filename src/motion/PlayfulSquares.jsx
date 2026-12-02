@@ -39,26 +39,27 @@ export default function PlayfulSquares() {
         notifyBlockMotion();
       }
     };
-    const bound = (index, state = states[index]) => {
-      if (hero) containSquare(state, squares[index], parentMatrix(index), hero.getBoundingClientRect());
+    const bound = (index, state = states[index], heroRect = hero?.getBoundingClientRect()) => {
+      if (hero && heroRect) containSquare(state, squares[index], parentMatrix(index), heroRect);
     };
     const tick = time => {
       frame = 0;
       const dt = Math.min(0.032, previousTime === null ? 1 / 60 : (time - previousTime) / 1000);
       previousTime = time;
       let moving = false;
+      const heroRect = hero?.getBoundingClientRect();
       states.forEach((state, index) => {
         if (state.drag) return;
         // Return home, or its nearest contained position at this layout size.
         const home = { x: 0, y: 0, angle: 0 };
-        bound(index, home);
+        bound(index, home, heroRect);
         state.vx += ((home.x - state.x) * 9 - state.vx * 4.8) * dt;
         state.vy += ((home.y - state.y) * 9 - state.vy * 4.8) * dt;
         state.spin += (-state.angle * 12 - state.spin * 5) * dt;
         state.x += state.vx * dt;
         state.y += state.vy * dt;
         state.angle += state.spin * dt;
-        bound(index);
+        bound(index, state, heroRect);
         if (Math.abs(state.x - home.x) + Math.abs(state.y - home.y) + Math.abs(state.vx) + Math.abs(state.vy) + Math.abs(state.angle) + Math.abs(state.spin) > 0.2) moving = true;
         else Object.assign(state, { ...home, vx: 0, vy: 0, spin: 0 });
         draw(index);
@@ -234,7 +235,9 @@ export default function PlayfulSquares() {
       } else wake();
     };
     const layout = () => {
-      states.forEach((state, index) => { bound(index); draw(index); });
+      const heroRect = hero?.getBoundingClientRect();
+      states.forEach((state, index) => bound(index, state, heroRect));
+      states.forEach((_state, index) => draw(index));
       wake();
     };
     // The scroll choreography changes each square's parent transform after

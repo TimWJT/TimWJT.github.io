@@ -6,17 +6,28 @@ export const auraPower = state => Math.log1p(Math.max(0, totalSpinSpeed(state) -
 // A continuous golden flame, drawn with a fixed canvas resolution at every power level.
 export function paintAura(canvas, state, bounds) {
   if (!canvas) return;
+  const power = auraPower(state);
+  if (power <= 0) {
+    if (canvas.dataset.auraActive) {
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+      delete canvas.dataset.auraActive;
+    }
+    return;
+  }
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const ratio = Math.min(window.devicePixelRatio || 1, 2);
-  if (canvas.width !== 480 * ratio || canvas.height !== 480 * ratio) {
-    canvas.width = 480 * ratio;
-    canvas.height = 480 * ratio;
+  const targetDim = Math.round(480 * ratio);
+  if (canvas.width !== targetDim || canvas.height !== targetDim) {
+    canvas.width = targetDim;
+    canvas.height = targetDim;
   }
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.clearRect(0, 0, 480, 480);
-  const power = auraPower(state);
-  if (power <= 0) return;
   const time = window.performance.now() / 1000;
   const size = 120 + power * 95;
   // Only allocate the visible hero area, even when the logical flame grows huge.
@@ -25,10 +36,15 @@ export function paintAura(canvas, state, bounds) {
   const width = Math.min(window.innerWidth, bounds.right ?? bounds.left + bounds.width) - left;
   const height = Math.min(window.innerHeight, bounds.bottom ?? bounds.top + bounds.height) - top;
   if (width <= 0 || height <= 0 || !Number.isFinite(size)) return;
-  canvas.style.width = `${width}px`;
-  canvas.style.height = `${height}px`;
-  canvas.style.left = `${left - (bounds.left + state.x - 43)}px`;
-  canvas.style.top = `${top - (bounds.top + state.y - 60)}px`;
+  canvas.dataset.auraActive = '1';
+  const nextW = `${width}px`;
+  const nextH = `${height}px`;
+  const nextL = `${left - (bounds.left + state.x - 43)}px`;
+  const nextT = `${top - (bounds.top + state.y - 60)}px`;
+  if (canvas.style.width !== nextW) canvas.style.width = nextW;
+  if (canvas.style.height !== nextH) canvas.style.height = nextH;
+  if (canvas.style.left !== nextL) canvas.style.left = nextL;
+  if (canvas.style.top !== nextT) canvas.style.top = nextT;
   const heat = 1 - Math.exp(-power * 1.5);
   const x = 240;
   const floor = 480 * 0.86;
